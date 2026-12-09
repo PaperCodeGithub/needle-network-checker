@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_NAME="needle"
+APP_VERSION="0.1.0"
+MIN_JAVA_MAJOR=25
+
+if [ "$(id -u)" -eq 0 ]; then
+    INSTALL_DIR="/usr/local/lib/needle"
+    BIN_DIR="/usr/local/bin"
+else
+    INSTALL_DIR="${HOME}/Library/Application Support/Needle"
+    BIN_DIR="${HOME}/.local/bin"
+fi
+
+LAUNCHER_PATH="${BIN_DIR}/needle"
+JAR_PATH="${INSTALL_DIR}/needle.jar"
+RUNTIME_DIR="${INSTALL_DIR}/runtime"
+
+print_banner() {
+    echo "=========================================="
+    echo "  Needle CLI Installer (macOS) v${APP_VERSION}"
+    echo "=========================================="
+}
+
+uninstall_needle() {
+    print_banner
+    echo "Uninstalling Needle..."
+    rm -f "${LAUNCHER_PATH}"
+    rm -rf "${INSTALL_DIR}"
+    echo "Needle has been removed."
+    exit 0
+}
+
+if [ "${1:-}" = "--uninstall" ]; then
+    uninstall_needle
+fi
+
+detect_arch() {
+    local arch
+    arch="$(uname -m)"
+    case "${arch}" in
+        x86_64) echo "x64" ;;
+        arm64) echo "aarch64" ;;
+        *)
+            echo "Unsupported macOS architecture: ${arch}" >&2
+            exit 1
+            ;;
+    esac
+}
+
+get_java_major() {
+    local java_bin="$1"
+    local ver
+    ver="$("${java_bin}" -version 2>&1 | head -n 1 | sed -E 's/.*"([0-9]+).*/\1/')"
+    if echo "${ver}" | grep -Eq '^[0-9]+$'; then
+        echo "${ver}"
+    else
+        echo "0"
+    fi
+}
+
+resolve_runtime_java() {
+    if [ -x "${RUNTIME_DIR}/Contents/Home/bin/java" ]; then
+        echo "${RUNTIME_DIR}/Contents/Home/bin/java"
+    elif [ -x "${RUNTIME_DIR}/bin/java" ]; then
+        echo "${RUNTIME_DIR}/bin/java"
+    fi
+}
+
+ensure_runtime() {
+    local existing_rt
+    existing_rt="$(resolve_runtime_java || true)"
+    if [ -n "${existing_rt}" ]; then
+        local maj
+        maj="$(get_java_major "${existing_rt}")"
+        if [ "${maj}" -ge "${MIN_JAVA_MAJOR}" ]; then
+            echo "Using bundled Java ${maj} runtime."
+            return 0
+        fi
+    fi
+
+    if command -v java >/dev/null 2>&1; then
+        local sys_java sys_maj
+        sys_java="$(command -v java)"
+        sys_maj="$(get_java_major "${sys_java}" || echo 0)"
+        if [ "${sys_maj}" -ge "${MIN_JAVA_MAJOR}" ]; then
+            echo "Found compatible system Java ${sys_maj} (${sys_java})."
+            return 0
+        fi
+    fi
+
+    local arch tmp_tgz url
+    arch="$(detect_arch)"
+    echo "Java ${MIN_JAVA_MAJOR}+ not found. Downloading private Eclipse Temurin JRE (${arch})..."
+    tmp_tgz="$(mktemp /tmp/needle-jre.XXXXXX.tar.gz)"
+    url="https://api.adoptium.net/v3/binary/latest/${MIN_JAVA_MAJOR}/ga/mac/${arch}/jre/hotspot/normal/eclipse"
+
+    curl -fSL --progress-bar "${url}" -o "${tmp_tgz}"
+
+    rm -rf "${RUNTIME_DIR}"
+    mkdir -p "${RUNTIME_DIR}"
+    tar -xzf "${tmp_tgz}" -C "${RUNTIME_DIR}" --strip-components=1
+    rm -f "${tmp_tgz}"
+
+    if [ -z "$(resolve_runtime_java || true)" ]; then
+        echo "Error: Failed to extract Java runtime." >&2
+        exit 1
+    fi
+    echo "Private Java runtime installed to ${RUNTIME_DIR}."
+}
+
+extract_jar() {
+    mkdir -p "${INSTALL_DIR}" "${BIN_DIR}"
+    echo "Installing Needle application to ${INSTALL_DIR}..."
+    sed -n '/^__NEEDLE_JAR_BASE64__$/,$p' "$0" | tail -n +2 | base64 -d > "${JAR_PATH}"
+}
+
+create_launcher() {
+    cat > "${LAUNCHER_PATH}" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+INSTALL_DIR="${INSTALL_DIR}"
+if [ -x "\${INSTALL_DIR}/runtime/Contents/Home/bin/java" ]; then
+    JAVA_BIN="\${INSTALL_DIR}/runtime/Contents/Home/bin/java"
+elif [ -x "\${INSTALL_DIR}/runtime/bin/java" ]; then
+    JAVA_BIN="\${INSTALL_DIR}/runtime/bin/java"
+else
+    JAVA_BIN="\$(command -v java)"
+fi
+exec "\${JAVA_BIN}" -jar "\${INSTALL_DIR}/needle.jar" "\$@"
+EOF
+    chmod +x "${LAUNCHER_PATH}"
+}
+
+ensure_path() {
+    case ":${PATH}:" in
+        *":${BIN_DIR}:"*) return 0 ;;
+    esac
+
+    local updated=0
+    for rc in "${HOME}/.zshrc" "${HOME}/.zprofile" "${HOME}/.bash_profile"; do
+        if [ -f "${rc}" ] || [ "${rc}" = "${HOME}/.zshrc" ]; then
+            if ! grep -q "${BIN_DIR}" "${rc}" 2>/dev/null; then
+                printf '\n# Added by Needle installer\nexport PATH="%s:$PATH"\n' "${BIN_DIR}" >> "${rc}"
+                updated=1
+            fi
+        fi
+    done
+
+    if [ "${updated}" -eq 1 ]; then
+        echo "Added ${BIN_DIR} to your shell PATH."
+    fi
+}
+
+print_banner
+ensure_runtime
+extract_jar
+create_launcher
+ensure_path
+
+echo ""
+echo "Needle v${APP_VERSION} installed successfully!"
+echo "  Executable: ${LAUNCHER_PATH}"
+echo ""
+if ! command -v needle >/dev/null 2>&1; then
+    echo "Open a new Terminal window (or run: export PATH=\"${BIN_DIR}:\$PATH\") and type:"
+else
+    echo "Run:"
+fi
+echo "  needle --help"
+exit 0
+
+__NEEDLE_JAR_BASE64__
+{{JAR_BASE64}}
