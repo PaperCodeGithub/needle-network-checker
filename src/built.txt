@@ -1,0 +1,21 @@
+Check,What It Looks For,How Your Scanner Tests It
+Missing Security Headers,"Absence of Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, and Referrer-Policy",Send GET/HEAD and inspect HttpResult.headers for missing or weak directives.
+HTTP-to-HTTPS Enforcement,Sites serving content over plain HTTP or failing to redirect http:// to https://,Request the http:// URL with Redirect.NEVER and check for a 301/308 redirect to https://.
+TLS / SSL Certificate Health,"Expired certificates, self-signed chains, hostname mismatches, or legacy TLS versions",Inspect certificate validity and handshake properties on HTTPS endpoints.
+CORS Misconfiguration,Overly permissive Access-Control-Allow-Origin: * or arbitrary origin reflection paired with Access-Control-Allow-Credentials: true,Send a custom Origin header and compare it against Access-Control-Allow-Origin in the response.
+Unsafe HTTP Methods,"Enabled PUT, DELETE, TRACE, or CONNECT on standard web routes","Send OPTIONS to inspect the Allow header, or test safe probes against non-mutating paths."
+Information Disclosure,"Verbose Server / X-Powered-By banners, stack traces, debug pages, or exposed .git, .env, and backup files",Probe common sensitive paths and scan response headers/bodies for version strings and error traces.
+Directory Listing,Web servers returning auto-generated file indexes (Index of /) when no index file exists,Request directory paths without trailing filenames and check for directory index markers.
+Outdated Frontend Libraries,"Known vulnerable versions of jQuery, Bootstrap, or other client scripts","Parse <script src=""...""> tags from HTML bodies and match version numbers against known advisories."
+
+
+
+Check,What It Looks For,How Your Scanner Tests It
+Missing Security Headers,"Absence of Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, and Referrer-Policy",Send GET/HEAD and inspect HttpResult.headers for missing or weak directives.
+HTTP-to-HTTPS Enforcement,Sites serving content over plain HTTP or failing to redirect http:// to https://,Request the http:// URL with Redirect.NEVER and check for a 301/308 redirect to https://.
+TLS / SSL Certificate Health,"Expired certificates, self-signed chains, hostname mismatches, or legacy TLS versions",Inspect certificate validity and handshake properties on HTTPS endpoints.
+CORS Misconfiguration,Overly permissive Access-Control-Allow-Origin: * or arbitrary origin reflection paired with Access-Control-Allow-Credentials: true,Send a custom Origin header and compare it against Access-Control-Allow-Origin in the response.
+Unsafe HTTP Methods,"Enabled PUT, DELETE, TRACE, or CONNECT on standard web routes","Send OPTIONS to inspect the Allow header, or test safe probes against non-mutating paths."
+Information Disclosure,"Verbose Server / X-Powered-By banners, stack traces, debug pages, or exposed .git, .env, and backup files",Probe common sensitive paths and scan response headers/bodies for version strings and error traces.
+Directory Listing,Web servers returning auto-generated file indexes (Index of /) when no index file exists,Request directory paths without trailing filenames and check for directory index markers.
+Outdated Frontend Libraries,"Known vulnerable versions of jQuery, Bootstrap, or other client scripts","Parse <script src=""...""> tags from HTML bodies and match version numbers against known advisories."
